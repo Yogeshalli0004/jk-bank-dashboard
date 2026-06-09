@@ -8,7 +8,7 @@
 </head>
 <body class="bg-gray-50 font-sans antialiased text-gray-800">
 
-  <div class="container mx-auto px-4 py-8">
+  <div class="container mx-auto px-2 py-8 max-w-7xl">
     
     <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 bg-white p-6 rounded-xl shadow-sm border border-gray-100">
       <div>
@@ -45,22 +45,27 @@
 
     <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100 mb-8">
       <h3 class="text-md font-bold text-gray-700 mb-4 uppercase tracking-wider">🔍 Search Auditing Directory</h3>
-      <input type="text" id="searchInput" placeholder="Type Receiver Name, Location, or Device Sl No to filter records instantly..." class="w-full px-4 py-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 mb-4 shadow-sm text-sm" disabled>
+      <input type="text" id="searchInput" placeholder="Type VPA, Device Serial (DSN), or Correct AWB to pull all cross-referenced records instantly..." class="w-full px-4 py-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 mb-4 shadow-sm text-sm" disabled>
       
       <div class="overflow-x-auto">
-        <table class="w-full text-left border-collapse">
+        <table class="w-full text-left border-collapse whitespace-nowrap">
           <thead>
             <tr class="bg-gray-100 text-xs uppercase text-gray-600 border-b border-gray-200">
-              <th class="p-3">Device Sl No</th>
-              <th class="p-3">Receiver Name</th>
-              <th class="p-3">Location</th>
+              <th class="p-3">VPA</th>
+              <th class="p-3">Device Sl No (DSN)</th>
+              <th class="p-3">MID</th>
               <th class="p-3">Courier</th>
+              <th class="p-3">Correct AWB</th>
               <th class="p-3">Status</th>
+              <th class="p-3">Delivery Date</th>
+              <th class="p-3">RTO Reason</th>
+              <th class="p-3">Receiver Name</th>
+              <th class="p-3">Delivery Address</th>
             </tr>
           </thead>
           <tbody id="tableBody" class="text-sm divide-y divide-gray-100">
             <tr>
-              <td id="loadingCell" colspan="5" class="p-8 text-center text-gray-500 font-medium">
+              <td id="loadingCell" colspan="10" class="p-8 text-center text-gray-500 font-medium">
                 🔄 Attaching database server logs... Please wait...
               </td>
             </tr>
@@ -75,30 +80,29 @@
     let globalData = [];
 
     document.addEventListener("DOMContentLoaded", function() {
-      // Direct relative path to check for data.csv in the exact same directory
-      const serverFile = './data.csv';
+      const serverFile = './data.csv?_=' + new Date().getTime();
       const statusTag = document.getElementById('connectionStatus');
       const loadingCell = document.getElementById('loadingCell');
       
       fetch(serverFile)
         .then(response => {
           if (!response.ok) {
-            throw new Error("HTTP Status " + response.status + " - File 'data.csv' could not be read from the server folder.");
+            throw new Error("HTTP Status " + response.status + " - File 'data.csv' could not be read.");
           }
           return response.text();
         })
         .then(csvText => {
           const lines = csvText.split("\n");
           if(lines.length <= 1) {
-            throw new Error("The file 'data.csv' was found, but it appears to be empty.");
+            throw new Error("The file 'data.csv' appears to be empty.");
           }
 
-          // Dynamic header analyzer
           const headers = lines[0].split(",").map(h => h.replace(/["\r]/g, "").trim());
           
           globalData = [];
           for (let i = 1; i < lines.length; i++) {
             if (!lines[i].trim()) continue;
+            
             const values = lines[i].split(/,(?=(?:(?:[^"]*"){2})*[^"]*$)/).map(v => v.replace(/["\r]/g, "").trim());
             let rowObj = {};
             headers.forEach((header, index) => {
@@ -107,7 +111,6 @@
             globalData.push(rowObj);
           }
           
-          // UI success feedback switch
           statusTag.innerText = "● Server Connected";
           statusTag.className = "mt-4 md:mt-0 bg-green-100 text-green-800 px-4 py-2 rounded-full font-medium text-xs tracking-wide uppercase";
 
@@ -115,7 +118,6 @@
           processAndRender(globalData);
         })
         .catch(err => {
-          // Structural layout failure notification onto view
           statusTag.innerText = "⚠️ Server Error";
           statusTag.className = "mt-4 md:mt-0 bg-red-100 text-red-800 px-4 py-2 rounded-full font-medium text-xs tracking-wide uppercase";
           
@@ -123,11 +125,6 @@
             <div class="text-red-600 p-4 rounded-lg bg-red-50 border border-red-200 inline-block text-left max-w-xl">
               <strong class="block text-md mb-1">❌ Data Connection Failed</strong>
               <p class="text-xs mb-2">${err.message}</p>
-              <span class="block text-xs font-bold text-gray-600 uppercase mt-2">Troubleshooting Steps:</span>
-              <ul class="list-disc pl-4 text-xs text-gray-600 mt-1 space-y-1">
-                <li>Make sure your CSV data file inside GitHub is named exactly <code class="bg-gray-200 px-1 rounded font-mono font-bold">data.csv</code> (all lowercase).</li>
-                <li>Verify that both <code class="bg-gray-200 px-1 rounded font-mono font-bold">index.html</code> and <code class="bg-gray-200 px-1 rounded font-mono font-bold">data.csv</code> are located together in the same main folder room.</li>
-              </ul>
             </div>
           `;
           console.error(err);
@@ -139,11 +136,11 @@
       let delivered = 0, transit = 0, rto = 0, lost = 0;
 
       data.forEach(row => {
-        let status = String(row["Status"] || "").trim().toUpperCase();
+        let status = String(row["Status"] || row["STATUS"] || row["status"] || "").trim().toUpperCase();
         if (status.includes("DELIVERED")) delivered++;
         else if (status.includes("TRANSIT")) transit++;
         else if (status.includes("RTO")) rto++;
-        else if (status.includes("LOST")) lost++;
+        else if (status.includes("LOST") || status.includes("MISSING")) lost++;
       });
 
       document.getElementById('kpi-total').innerText = total.toLocaleString();
@@ -152,55 +149,104 @@
       document.getElementById('kpi-rto').innerText = rto.toLocaleString();
       document.getElementById('kpi-lost').innerText = lost.toLocaleString();
 
-      renderTable(data.slice(0, 50)); 
+      renderTable([], false); 
     }
 
-    function renderTable(dataRows) {
+    function renderTable(dataRows, isSearching = false) {
       const tbody = document.getElementById('tableBody');
       tbody.innerHTML = '';
       
       if(dataRows.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="5" class="p-4 text-center text-gray-400">No matching records found.</td></tr>`;
+        if (isSearching) {
+          tbody.innerHTML = `<tr><td colspan="10" class="p-8 text-center text-gray-400">No matching records found.</td></tr>`;
+        } else {
+          tbody.innerHTML = `<tr><td colspan="10" class="p-8 text-center text-gray-400 font-medium">🔍 Enter a VPA, Device Serial Number (DSN), or Correct AWB to pull cross-linked logs.</td></tr>`;
+        }
         return;
       }
 
       dataRows.forEach(row => {
-        let serialNo = row["Device Sl No"] || row["Device Serial No"] || "-";
-        let receiver = row["Receiver name"] || row["Receiver Name"] || "-";
-        let location = row["Location"] || "-";
-        let courier = row["Courier"] || "-";
-        let status = row["Status"] || "-";
+        let vpa = row["VPA"] || row["vpa"] || "-";
+        let serialNo = row["Device Sl No"] || row["Device Serial No"] || row["DSN"] || row["dsn"] || "-";
+        let mid = row["MID"] || row["mid"] || "-";
+        let receiver = row["Receiver name"] || row["Receiver Name"] || row["receiver name"] || "-";
+        let address = row["Delivery address"] || row["Delivery Address"] || row["Location"] || row["address"] || "-";
+        let courier = row["Courier"] || row["COURIER"] || row["courier"] || "-";
+        let correctAwb = row["Correct AWB"] || row["CORRECT AWB"] || row["correct awb"] || row["AWB"] || row["awb"] || "-";
+        let status = row["Status"] || row["STATUS"] || row["status"] || "-";
+        let delDate = row["DELIVERY DATE"] || row["Delivery Date"] || row["delivery date"] || "-";
+        let rtoReason = row["RTO REASON"] || row["RTO Reason"] || row["rto reason"] || "-";
+
+        let statusClean = status.toUpperCase();
+        let badgeClass = "bg-gray-100 text-gray-800";
+        if (statusClean.includes("DELIVERED")) badgeClass = "bg-green-100 text-green-800";
+        else if (statusClean.includes("TRANSIT")) badgeClass = "bg-yellow-100 text-yellow-800";
+        else if (statusClean.includes("RTO")) badgeClass = "bg-purple-100 text-purple-800";
+        else if (statusClean.includes("LOST") || statusClean.includes("MISSING")) badgeClass = "bg-red-100 text-red-800";
 
         let tr = document.createElement('tr');
         tr.className = "hover:bg-gray-50 border-b border-gray-100 text-gray-700";
+        
         tr.innerHTML = `
-          <td class="p-3 font-mono text-xs font-semibold text-gray-600">${serialNo}</td>
-          <td class="p-3 font-medium text-gray-900">${receiver}</td>
-          <td class="p-3">${location}</td>
+          <td class="p-3 font-semibold text-gray-900">${vpa}</td>
+          <td class="p-3 font-mono text-xs font-bold text-blue-600">${serialNo}</td>
+          <td class="p-3 font-mono text-xs text-gray-500">${mid}</td>
           <td class="p-3">${courier}</td>
-          <td class="p-3"><span class="px-2 py-1 text-xs rounded font-semibold ${status.toUpperCase().includes("DELIVERED") ? 'bg-green-100 text-green-800':'bg-yellow-100 text-yellow-800'}">${status}</span></td>
+          <td class="p-3 font-mono text-xs text-blue-700 font-semibold">${correctAwb}</td>
+          <td class="p-3"><span class="px-2 py-1 text-xs rounded-md font-bold ${badgeClass}">${status}</span></td>
+          <td class="p-3 text-xs text-gray-600">${delDate}</td>
+          <td class="p-3 text-xs text-red-600 italic">${rtoReason}</td>
+          <td class="p-3 font-medium text-gray-900">${receiver}</td>
+          <td class="p-3 max-w-xs truncate" title="${address}">${address}</td>
         `;
         tbody.appendChild(tr);
       });
     }
 
-    // Search Filtering
+    // FIXED: Universal Multi-Way Intertwined Cross-Reference Filtering Logic
     document.getElementById('searchInput').addEventListener('input', function(e) {
       let query = e.target.value.toLowerCase().trim();
+      
       if(!query) {
-        renderTable(globalData.slice(0, 50));
+        renderTable([], false);
         return;
       }
       
-      let filtered = globalData.filter(row => {
-        let receiverName = String(row["Receiver name"] || row["Receiver Name"] || "").toLowerCase();
-        let serialNo = String(row["Device Sl No"] || row["Device Serial No"] || "").toLowerCase();
-        let locationName = String(row["Location"] || "").toLowerCase();
+      // Step 1: Detect raw query matches across VPA, DSN, and AWB fields
+      let directMatches = globalData.filter(row => {
+        let vpaVal = String(row["VPA"] || row["vpa"] || "").toLowerCase();
+        let serialVal = String(row["Device Sl No"] || row["Device Serial No"] || row["DSN"] || row["dsn"] || "").toLowerCase();
+        let awbVal = String(row["Correct AWB"] || row["CORRECT AWB"] || row["correct awb"] || row["AWB"] || row["awb"] || "").toLowerCase();
         
-        return receiverName.includes(query) || serialNo.includes(query) || locationName.includes(query);
+        return vpaVal.includes(query) || serialVal.includes(query) || awbVal.includes(query);
       });
       
-      renderTable(filtered.slice(0, 100)); 
+      // Step 2: Extract all related structural connecting tokens from matching hits
+      let mappedVpas = new Set();
+      let mappedDsns = new Set();
+      let mappedAwbs = new Set();
+      
+      directMatches.forEach(row => {
+        let vpaVal = String(row["VPA"] || row["vpa"] || "").trim().toLowerCase();
+        let serialVal = String(row["Device Sl No"] || row["Device Serial No"] || row["DSN"] || row["dsn"] || "").trim().toLowerCase();
+        let awbVal = String(row["Correct AWB"] || row["CORRECT AWB"] || row["correct awb"] || row["AWB"] || row["awb"] || "").trim().toLowerCase();
+        
+        if (vpaVal && vpaVal !== "-") mappedVpas.add(vpaVal);
+        if (serialVal && serialVal !== "-") mappedDsns.add(serialVal);
+        if (awbVal && awbVal !== "-") mappedAwbs.add(awbVal);
+      });
+      
+      // Step 3: Run full data audit sweep to compile ALL interconnected row variations
+      let finalFiltered = globalData.filter(row => {
+        let vpaVal = String(row["VPA"] || row["vpa"] || "").trim().toLowerCase();
+        let serialVal = String(row["Device Sl No"] || row["Device Serial No"] || row["DSN"] || row["dsn"] || "").trim().toLowerCase();
+        let awbVal = String(row["Correct AWB"] || row["CORRECT AWB"] || row["correct awb"] || row["AWB"] || row["awb"] || "").trim().toLowerCase();
+        
+        // Checks if current record belongs to ANY matching cluster group found in Step 2
+        return mappedVpas.has(vpaVal) || mappedDsns.has(serialVal) || mappedAwbs.has(awbVal);
+      });
+      
+      renderTable(finalFiltered, true); 
     });
   </script>
 </body>
